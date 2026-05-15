@@ -1,0 +1,896 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>🎭 Meme Generator</title>
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      font-family: 'Segoe UI', system-ui, -apple-system, sans-serif;
+      background: #0d0d1a;
+      min-height: 100vh;
+      color: #e0e0f0;
+      overflow-x: hidden;
+    }
+
+    body::before {
+      content: '';
+      position: fixed;
+      inset: 0;
+      background:
+        radial-gradient(ellipse at 15% 25%, rgba(77,150,255,0.18) 0%, transparent 45%),
+        radial-gradient(ellipse at 85% 75%, rgba(180,80,255,0.18) 0%, transparent 45%),
+        radial-gradient(ellipse at 50% 50%, rgba(255,100,100,0.07) 0%, transparent 55%);
+      pointer-events: none;
+      z-index: 0;
+    }
+
+    .root { position: relative; z-index: 1; }
+
+    /* ── Header ──────────────────────────────────────────── */
+    header {
+      text-align: center;
+      padding: 22px 20px 18px;
+      border-bottom: 1px solid rgba(255,255,255,0.06);
+    }
+
+    header h1 {
+      font-size: clamp(1.9rem, 4.5vw, 3rem);
+      font-weight: 900;
+      letter-spacing: -0.5px;
+      background: linear-gradient(135deg, #ff6b6b, #ffd93d, #6bcb77, #4d96ff, #c678dd, #ff6b6b);
+      background-size: 400% 400%;
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+      background-clip: text;
+      animation: rainbow 5s ease infinite;
+    }
+
+    @keyframes rainbow {
+      0%   { background-position: 0% 50%; }
+      50%  { background-position: 100% 50%; }
+      100% { background-position: 0% 50%; }
+    }
+
+    header p {
+      color: rgba(255,255,255,0.35);
+      font-size: 0.9rem;
+      margin-top: 4px;
+    }
+
+    /* ── Layout ──────────────────────────────────────────── */
+    .layout {
+      display: grid;
+      grid-template-columns: 195px 1fr 275px;
+      gap: 14px;
+      padding: 14px;
+      max-width: 1320px;
+      margin: 0 auto;
+      align-items: start;
+    }
+
+    .panel {
+      background: rgba(255,255,255,0.04);
+      border: 1px solid rgba(255,255,255,0.08);
+      border-radius: 16px;
+      padding: 14px;
+      backdrop-filter: blur(24px);
+    }
+
+    .panel-title {
+      font-size: 0.68rem;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 1.8px;
+      color: rgba(255,255,255,0.3);
+      margin-bottom: 12px;
+    }
+
+    /* ── Templates panel ─────────────────────────────────── */
+    .templates-panel {
+      max-height: calc(100vh - 130px);
+      overflow-y: auto;
+      scrollbar-width: thin;
+      scrollbar-color: rgba(255,255,255,0.08) transparent;
+    }
+
+    .tgrid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 6px;
+    }
+
+    .tcard {
+      position: relative;
+      border-radius: 9px;
+      overflow: hidden;
+      cursor: pointer;
+      border: 2px solid transparent;
+      transition: transform 0.14s, border-color 0.14s, box-shadow 0.14s;
+      aspect-ratio: 1;
+      background: rgba(255,255,255,0.04);
+    }
+
+    .tcard:hover { transform: scale(1.05); border-color: rgba(77,150,255,0.55); }
+    .tcard.selected {
+      border-color: #4d96ff;
+      box-shadow: 0 0 14px rgba(77,150,255,0.45);
+    }
+
+    .tcard img {
+      width: 100%; height: 100%;
+      object-fit: cover;
+      display: block;
+    }
+
+    .tcard .tlabel {
+      position: absolute;
+      bottom: 0; left: 0; right: 0;
+      background: linear-gradient(transparent, rgba(0,0,0,0.85));
+      font-size: 0.58rem;
+      font-weight: 600;
+      padding: 10px 4px 3px;
+      text-align: center;
+      line-height: 1.2;
+    }
+
+    /* ── Canvas panel ────────────────────────────────────── */
+    .canvas-panel {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 11px;
+    }
+
+    .canvas-wrap { width: 100%; max-width: 640px; position: relative; }
+
+    .dropzone {
+      width: 100%;
+      aspect-ratio: 4 / 3;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 10px;
+      border: 2px dashed rgba(255,255,255,0.13);
+      border-radius: 12px;
+      cursor: pointer;
+      transition: border-color 0.2s, background 0.2s;
+      background: rgba(255,255,255,0.02);
+    }
+
+    .dropzone:hover, .dropzone.over {
+      border-color: #4d96ff;
+      background: rgba(77,150,255,0.06);
+    }
+
+    .dropzone .dz-icon { font-size: 3.5rem; }
+    .dropzone .dz-main { color: rgba(255,255,255,0.55); font-size: 0.9rem; }
+    .dropzone .dz-sub  { color: rgba(255,255,255,0.22); font-size: 0.75rem; }
+
+    #memeCanvas {
+      width: 100%;
+      height: auto;
+      display: none;
+      border-radius: 12px;
+      cursor: grab;
+      box-shadow: 0 10px 50px rgba(0,0,0,0.65);
+      touch-action: none;
+    }
+
+    #memeCanvas.grabbing { cursor: grabbing; }
+
+    .drag-hint {
+      font-size: 0.7rem;
+      color: rgba(255,255,255,0.28);
+      display: flex;
+      align-items: center;
+      gap: 5px;
+    }
+
+    .url-row {
+      display: flex;
+      gap: 8px;
+      width: 100%;
+      max-width: 640px;
+    }
+
+    input.url-input {
+      flex: 1;
+      background: rgba(255,255,255,0.06);
+      border: 1px solid rgba(255,255,255,0.11);
+      border-radius: 8px;
+      color: #e0e0f0;
+      padding: 9px 12px;
+      font-size: 0.86rem;
+      outline: none;
+      transition: border-color 0.14s;
+    }
+
+    input.url-input::placeholder { color: rgba(255,255,255,0.2); }
+    input.url-input:focus { border-color: #4d96ff; }
+
+    .cors-notice {
+      font-size: 0.73rem;
+      color: #ffd93d;
+      background: rgba(255,217,61,0.07);
+      border: 1px solid rgba(255,217,61,0.18);
+      border-radius: 8px;
+      padding: 8px 10px;
+      display: none;
+      width: 100%;
+      max-width: 640px;
+    }
+
+    /* ── Controls panel ──────────────────────────────────── */
+    .controls-panel {
+      max-height: calc(100vh - 130px);
+      overflow-y: auto;
+      scrollbar-width: thin;
+      scrollbar-color: rgba(255,255,255,0.08) transparent;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }
+
+    .sec-title {
+      font-size: 0.72rem;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 1.2px;
+      color: rgba(255,255,255,0.38);
+      margin-bottom: 10px;
+      display: flex;
+      align-items: center;
+      gap: 7px;
+    }
+
+    .sec-title::after {
+      content: '';
+      flex: 1;
+      height: 1px;
+      background: rgba(255,255,255,0.07);
+    }
+
+    .ctrl { margin-bottom: 9px; }
+
+    .ctrl-label {
+      display: flex;
+      justify-content: space-between;
+      font-size: 0.72rem;
+      color: rgba(255,255,255,0.37);
+      margin-bottom: 5px;
+    }
+
+    .ctrl-label em {
+      font-style: normal;
+      color: rgba(255,255,255,0.65);
+      font-weight: 600;
+    }
+
+    input.txt-field {
+      width: 100%;
+      background: rgba(255,255,255,0.07);
+      border: 1px solid rgba(255,255,255,0.11);
+      border-radius: 8px;
+      color: #fff;
+      padding: 8px 10px;
+      font-size: 1.05rem;
+      font-family: Impact, Haettenschweiler, "Arial Narrow", Arial, sans-serif;
+      outline: none;
+      transition: border-color 0.14s, background 0.14s;
+    }
+
+    input.txt-field:focus {
+      border-color: #4d96ff;
+      background: rgba(77,150,255,0.07);
+    }
+
+    input[type="range"] {
+      width: 100%;
+      -webkit-appearance: none;
+      height: 4px;
+      border-radius: 2px;
+      background: rgba(255,255,255,0.13);
+      outline: none;
+      cursor: pointer;
+    }
+
+    input[type="range"]::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      width: 16px; height: 16px;
+      border-radius: 50%;
+      background: linear-gradient(135deg, #4d96ff, #8b5cf6);
+      cursor: pointer;
+      box-shadow: 0 0 6px rgba(77,150,255,0.55);
+    }
+
+    input[type="range"]::-moz-range-thumb {
+      width: 16px; height: 16px;
+      border-radius: 50%;
+      background: linear-gradient(135deg, #4d96ff, #8b5cf6);
+      cursor: pointer;
+      border: none;
+    }
+
+    /* Swatches */
+    .swatches { display: flex; gap: 6px; flex-wrap: wrap; }
+
+    .sw {
+      width: 26px; height: 26px;
+      border-radius: 50%;
+      cursor: pointer;
+      border: 2.5px solid transparent;
+      transition: transform 0.14s, border-color 0.14s, box-shadow 0.14s;
+      position: relative;
+    }
+
+    .sw:hover { transform: scale(1.18); }
+    .sw.active { border-color: #fff; box-shadow: 0 0 8px rgba(255,255,255,0.5); }
+    .sw.dim-border { border-color: rgba(255,255,255,0.18); }
+    .sw.dim-border.active { border-color: #fff; }
+
+    .sw.none-sw {
+      background: transparent !important;
+      border: 2px dashed rgba(255,255,255,0.28);
+    }
+
+    .sw.none-sw::after {
+      content: '✕';
+      position: absolute;
+      inset: 0;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 0.7rem;
+      color: rgba(255,255,255,0.4);
+    }
+
+    /* Buttons */
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      border: none;
+      border-radius: 9px;
+      padding: 10px 14px;
+      font-size: 0.88rem;
+      font-weight: 600;
+      cursor: pointer;
+      transition: transform 0.13s, box-shadow 0.13s, background 0.13s;
+      width: 100%;
+    }
+
+    .btn:active { transform: scale(0.97); }
+
+    .btn-ghost {
+      background: rgba(255,255,255,0.07);
+      color: rgba(255,255,255,0.75);
+      border: 1px solid rgba(255,255,255,0.1);
+    }
+    .btn-ghost:hover { background: rgba(255,255,255,0.11); }
+
+    .btn-blue {
+      background: linear-gradient(135deg, #4d96ff, #6c5ce7);
+      color: #fff;
+      padding: 9px 14px;
+      flex-shrink: 0;
+      width: auto;
+    }
+    .btn-blue:hover { box-shadow: 0 4px 18px rgba(77,150,255,0.45); }
+
+    .btn-green {
+      background: linear-gradient(135deg, #6bcb77, #22c55e);
+      color: #fff;
+      font-size: 0.95rem;
+      padding: 12px;
+    }
+    .btn-green:hover { box-shadow: 0 4px 22px rgba(107,203,119,0.5); }
+
+    .btn-danger {
+      background: rgba(255,60,60,0.11);
+      color: rgba(255,130,130,0.9);
+      border: 1px solid rgba(255,60,60,0.18);
+      width: auto;
+      flex-shrink: 0;
+    }
+    .btn-danger:hover { background: rgba(255,60,60,0.18); }
+
+    .action-row { display: flex; gap: 8px; }
+    .action-row .btn-green { flex: 1; }
+
+    .divider { height: 1px; background: rgba(255,255,255,0.06); }
+
+    /* Responsive */
+    @media (max-width: 880px) {
+      .layout { grid-template-columns: 1fr; }
+      .templates-panel { max-height: none; }
+      .tgrid { grid-template-columns: repeat(5, 1fr); }
+      .controls-panel { max-height: none; }
+    }
+
+    @media (max-width: 500px) {
+      .tgrid { grid-template-columns: repeat(4, 1fr); }
+    }
+
+    #fileInput { display: none; }
+  </style>
+</head>
+<body>
+<div class="root">
+
+  <header>
+    <h1>🎭 Meme Generator</h1>
+    <p>Make them dank · Make them fast · Drag text to reposition</p>
+  </header>
+
+  <div class="layout">
+
+    <!-- ── Templates ── -->
+    <div class="panel templates-panel">
+      <div class="panel-title">📸 Templates</div>
+      <div class="tgrid" id="tgrid"></div>
+    </div>
+
+    <!-- ── Canvas ── -->
+    <div class="panel canvas-panel">
+      <div class="canvas-wrap">
+        <div class="dropzone" id="dropzone">
+          <div class="dz-icon">🖼️</div>
+          <div class="dz-main">Click or drag &amp; drop an image</div>
+          <div class="dz-sub">PNG · JPG · GIF · WebP</div>
+        </div>
+        <canvas id="memeCanvas"></canvas>
+      </div>
+
+      <p class="drag-hint">✋ Drag any text on the canvas to move it</p>
+
+      <div class="url-row">
+        <input class="url-input" type="text" id="urlInput" placeholder="Paste image URL and press Enter…" />
+        <button class="btn btn-blue" onclick="loadFromUrl()">Load</button>
+      </div>
+
+      <div class="cors-notice" id="corsNotice">
+        ⚠️ Browser security may block downloading external images.
+        <strong>Upload the file directly</strong> for guaranteed downloads.
+      </div>
+
+      <button class="btn btn-ghost" style="width:100%;max-width:640px" onclick="document.getElementById('fileInput').click()">
+        📁 Upload Image File
+      </button>
+      <input type="file" id="fileInput" accept="image/*" />
+    </div>
+
+    <!-- ── Controls ── -->
+    <div class="panel controls-panel">
+
+      <!-- Top text -->
+      <div>
+        <div class="sec-title">Top Text</div>
+        <div class="ctrl">
+          <input class="txt-field" type="text" id="topText" placeholder="TOP TEXT" autocomplete="off" />
+        </div>
+        <div class="ctrl">
+          <div class="ctrl-label">Font size <em id="topSzV">50</em></div>
+          <input type="range" id="topSz" min="12" max="120" value="50" />
+        </div>
+        <div class="ctrl">
+          <div class="ctrl-label">Vertical <em id="topYV">7%</em></div>
+          <input type="range" id="topY" min="0" max="100" value="7" />
+        </div>
+        <div class="ctrl">
+          <div class="ctrl-label">Horizontal <em id="topXV">50%</em></div>
+          <input type="range" id="topX" min="2" max="98" value="50" />
+        </div>
+      </div>
+
+      <div class="divider"></div>
+
+      <!-- Bottom text -->
+      <div>
+        <div class="sec-title">Bottom Text</div>
+        <div class="ctrl">
+          <input class="txt-field" type="text" id="botText" placeholder="BOTTOM TEXT" autocomplete="off" />
+        </div>
+        <div class="ctrl">
+          <div class="ctrl-label">Font size <em id="botSzV">50</em></div>
+          <input type="range" id="botSz" min="12" max="120" value="50" />
+        </div>
+        <div class="ctrl">
+          <div class="ctrl-label">Vertical <em id="botYV">93%</em></div>
+          <input type="range" id="botY" min="0" max="100" value="93" />
+        </div>
+        <div class="ctrl">
+          <div class="ctrl-label">Horizontal <em id="botXV">50%</em></div>
+          <input type="range" id="botX" min="2" max="98" value="50" />
+        </div>
+      </div>
+
+      <div class="divider"></div>
+
+      <!-- Style -->
+      <div>
+        <div class="sec-title">Style</div>
+        <div class="ctrl">
+          <div class="ctrl-label">Text color</div>
+          <div class="swatches" id="txtColors">
+            <div class="sw dim-border active" style="background:#ffffff" data-c="#ffffff"></div>
+            <div class="sw" style="background:#ffd93d" data-c="#ffd93d"></div>
+            <div class="sw" style="background:#ff6b6b" data-c="#ff6b6b"></div>
+            <div class="sw" style="background:#6bcb77" data-c="#6bcb77"></div>
+            <div class="sw" style="background:#4d96ff" data-c="#4d96ff"></div>
+            <div class="sw" style="background:#f59e0b" data-c="#f59e0b"></div>
+            <div class="sw dim-border" style="background:#000000" data-c="#000000"></div>
+          </div>
+        </div>
+        <div class="ctrl" style="margin-top:10px">
+          <div class="ctrl-label">Outline color</div>
+          <div class="swatches" id="outColors">
+            <div class="sw dim-border active" style="background:#000000" data-c="#000000"></div>
+            <div class="sw dim-border" style="background:#ffffff" data-c="#ffffff"></div>
+            <div class="sw" style="background:#ff6b6b" data-c="#ff6b6b"></div>
+            <div class="sw" style="background:#4d96ff" data-c="#4d96ff"></div>
+            <div class="sw" style="background:#ffd93d" data-c="#ffd93d"></div>
+            <div class="sw none-sw" data-c="none"></div>
+          </div>
+        </div>
+        <div class="ctrl" style="margin-top:10px">
+          <div class="ctrl-label">Outline weight <em id="outWtV">8</em></div>
+          <input type="range" id="outWt" min="0" max="30" value="8" />
+        </div>
+      </div>
+
+      <div class="divider"></div>
+
+      <!-- Actions -->
+      <div class="action-row">
+        <button class="btn btn-green" onclick="downloadMeme()">⬇️ Download Meme</button>
+        <button class="btn btn-danger" onclick="clearAll()" title="Clear">🗑️</button>
+      </div>
+
+    </div><!-- /controls -->
+  </div><!-- /layout -->
+</div><!-- /root -->
+
+<script>
+/* ─── Templates ─────────────────────────────────────────────── */
+const TEMPLATES = [
+  { name: 'Drake',               url: 'https://i.imgflip.com/30b1gx.jpg' },
+  { name: 'Distracted BF',       url: 'https://i.imgflip.com/1ur9b0.jpg' },
+  { name: 'Two Buttons',         url: 'https://i.imgflip.com/1g8my4.jpg' },
+  { name: 'Change My Mind',      url: 'https://i.imgflip.com/24y43o.jpg' },
+  { name: 'This is Fine',        url: 'https://i.imgflip.com/wxica.jpg'  },
+  { name: 'Surprised Pikachu',   url: 'https://i.imgflip.com/2kbn1e.jpg' },
+  { name: 'One Does Not Simply', url: 'https://i.imgflip.com/1bij.jpg'   },
+  { name: 'Doge',                url: 'https://i.imgflip.com/4t0m5.jpg'  },
+  { name: 'Woman Yelling at Cat',url: 'https://i.imgflip.com/345v97.jpg' },
+  { name: 'Expanding Brain',     url: 'https://i.imgflip.com/45oi5a.jpg' },
+];
+
+const tgrid = document.getElementById('tgrid');
+TEMPLATES.forEach(t => {
+  const card = document.createElement('div');
+  card.className = 'tcard';
+  card.innerHTML = `<img src="${t.url}" alt="${t.name}" loading="lazy"
+    onerror="this.closest('.tcard').style.display='none'" />
+    <div class="tlabel">${t.name}</div>`;
+  card.onclick = () => {
+    document.querySelectorAll('.tcard').forEach(c => c.classList.remove('selected'));
+    card.classList.add('selected');
+    loadImage(t.url);
+  };
+  tgrid.appendChild(card);
+});
+
+/* ─── State ──────────────────────────────────────────────────── */
+const S = {
+  image:     null,
+  topText:   '',  botText: '',
+  topSz:     50,  botSz:  50,
+  topPos:    { x: 0.50, y: 0.07 },
+  botPos:    { x: 0.50, y: 0.93 },
+  txtColor:  '#ffffff',
+  outColor:  '#000000',
+  outWeight: 8,
+};
+
+const canvas = document.getElementById('memeCanvas');
+const ctx    = canvas.getContext('2d');
+
+/* ─── Render ─────────────────────────────────────────────────── */
+function render() {
+  if (!S.image) return;
+
+  const img = S.image;
+  const MAX = 900;
+  let W = img.naturalWidth  || img.width  || 800;
+  let H = img.naturalHeight || img.height || 600;
+  if (W > MAX) { H = Math.round(H * MAX / W); W = MAX; }
+  if (H > MAX) { W = Math.round(W * MAX / H); H = MAX; }
+
+  canvas.width  = W;
+  canvas.height = H;
+  ctx.drawImage(img, 0, 0, W, H);
+
+  drawMemeText(S.topText, S.topPos, S.topSz, 'top');
+  drawMemeText(S.botText, S.botPos, S.botSz, 'bottom');
+}
+
+function drawMemeText(text, pos, sizePt, base) {
+  if (!text) return;
+  const W = canvas.width, H = canvas.height;
+  const fs = Math.round(sizePt * W / 520);
+  const x  = W * pos.x;
+  const y  = H * pos.y;
+  const up = text.toUpperCase();
+
+  ctx.save();
+  ctx.font        = `${fs}px Impact, Haettenschweiler, "Arial Narrow Bold", Arial, sans-serif`;
+  ctx.textAlign   = 'center';
+  ctx.textBaseline = (base === 'top') ? 'top' : 'bottom';
+  ctx.lineJoin    = 'round';
+  ctx.miterLimit  = 2;
+
+  if (S.outColor !== 'none' && S.outWeight > 0) {
+    ctx.lineWidth   = (S.outWeight / 100) * fs * 2.2;
+    ctx.strokeStyle = S.outColor;
+    ctx.strokeText(up, x, y);
+  }
+
+  ctx.fillStyle = S.txtColor;
+  ctx.fillText(up, x, y);
+  ctx.restore();
+}
+
+/* ─── Image loading ──────────────────────────────────────────── */
+function loadImage(url) {
+  const img = new Image();
+  img.crossOrigin = 'anonymous';
+  img.onload = () => {
+    S.image = img;
+    showCanvas();
+    render();
+    checkTainted();
+  };
+  img.onerror = () => {
+    // Retry without crossOrigin (canvas will be tainted but image shows)
+    const img2 = new Image();
+    img2.onload = () => {
+      S.image = img2;
+      showCanvas();
+      render();
+      document.getElementById('corsNotice').style.display = 'block';
+    };
+    img2.onerror = () => alert('❌ Could not load image. Try uploading the file directly.');
+    img2.src = url;
+  };
+  img.src = url;
+}
+
+function checkTainted() {
+  try {
+    ctx.getImageData(0, 0, 1, 1);
+    document.getElementById('corsNotice').style.display = 'none';
+  } catch (_) {
+    document.getElementById('corsNotice').style.display = 'block';
+  }
+}
+
+function showCanvas() {
+  document.getElementById('dropzone').style.display = 'none';
+  canvas.style.display = 'block';
+}
+
+function loadFromUrl() {
+  const url = document.getElementById('urlInput').value.trim();
+  if (!url) return;
+  document.querySelectorAll('.tcard').forEach(c => c.classList.remove('selected'));
+  loadImage(url);
+}
+
+/* ─── File upload ────────────────────────────────────────────── */
+function readFile(file) {
+  if (!file || !file.type.startsWith('image/')) return;
+  document.querySelectorAll('.tcard').forEach(c => c.classList.remove('selected'));
+  const reader = new FileReader();
+  reader.onload = ev => {
+    const img = new Image();
+    img.onload = () => {
+      S.image = img;
+      showCanvas();
+      render();
+      document.getElementById('corsNotice').style.display = 'none';
+    };
+    img.src = ev.target.result;
+  };
+  reader.readAsDataURL(file);
+}
+
+document.getElementById('fileInput').addEventListener('change', e => readFile(e.target.files[0]));
+
+/* ─── Drop zone ──────────────────────────────────────────────── */
+const dz = document.getElementById('dropzone');
+dz.addEventListener('click', () => document.getElementById('fileInput').click());
+dz.addEventListener('dragover', e => { e.preventDefault(); dz.classList.add('over'); });
+dz.addEventListener('dragleave', () => dz.classList.remove('over'));
+dz.addEventListener('drop', e => {
+  e.preventDefault();
+  dz.classList.remove('over');
+  readFile(e.dataTransfer.files[0]);
+});
+
+/* ─── Text inputs ────────────────────────────────────────────── */
+document.getElementById('topText').addEventListener('input', e => { S.topText = e.target.value; render(); });
+document.getElementById('botText').addEventListener('input', e => { S.botText = e.target.value; render(); });
+
+document.getElementById('urlInput').addEventListener('keydown', e => { if (e.key === 'Enter') loadFromUrl(); });
+
+/* ─── Sliders ────────────────────────────────────────────────── */
+function wire(id, displayId, displayFn, setter) {
+  document.getElementById(id).addEventListener('input', function () {
+    const v = parseFloat(this.value);
+    setter(v);
+    document.getElementById(displayId).textContent = displayFn(v);
+    render();
+  });
+}
+
+wire('topSz', 'topSzV', v => v,      v => { S.topSz = v; });
+wire('botSz', 'botSzV', v => v,      v => { S.botSz = v; });
+wire('topY',  'topYV',  v => v + '%', v => { S.topPos.y = v / 100; });
+wire('topX',  'topXV',  v => v + '%', v => { S.topPos.x = v / 100; });
+wire('botY',  'botYV',  v => v + '%', v => { S.botPos.y = v / 100; });
+wire('botX',  'botXV',  v => v + '%', v => { S.botPos.x = v / 100; });
+wire('outWt', 'outWtV', v => v,      v => { S.outWeight = v; });
+
+/* ─── Color swatches ─────────────────────────────────────────── */
+function wireSwatches(containerId, setter) {
+  document.getElementById(containerId).addEventListener('click', e => {
+    const sw = e.target.closest('.sw');
+    if (!sw) return;
+    document.querySelectorAll(`#${containerId} .sw`).forEach(s => s.classList.remove('active'));
+    sw.classList.add('active');
+    setter(sw.dataset.c);
+    render();
+  });
+}
+
+wireSwatches('txtColors', v => { S.txtColor = v; });
+wireSwatches('outColors', v => { S.outColor = v; });
+
+/* ─── Canvas drag to reposition text ────────────────────────── */
+let drag = null;
+
+function canvasPt(e) {
+  const r = canvas.getBoundingClientRect();
+  const src = e.touches ? e.touches[0] : e;
+  return {
+    x: (src.clientX - r.left)  / r.width,
+    y: (src.clientY - r.top)   / r.height,
+  };
+}
+
+function hitTest(pt) {
+  // Return which label is closest, within reason
+  const topDist = Math.hypot(pt.x - S.topPos.x, pt.y - S.topPos.y);
+  const botDist = Math.hypot(pt.x - S.botPos.x, pt.y - S.botPos.y);
+  const THRESH  = 0.22;
+
+  if (S.topText && S.botText) {
+    if (topDist < THRESH && topDist <= botDist) return 'top';
+    if (botDist < THRESH) return 'bot';
+  } else if (S.topText && topDist < THRESH) return 'top';
+  else if (S.botText && botDist < THRESH)   return 'bot';
+
+  // Fallback: top half → top text, bottom half → bottom text
+  if (pt.y < 0.5 && S.topText) return 'top';
+  if (pt.y >= 0.5 && S.botText) return 'bot';
+  return null;
+}
+
+function syncSliders(which) {
+  const pos = which === 'top' ? S.topPos : S.botPos;
+  const pre = which === 'top' ? 'top'    : 'bot';
+  const xv  = Math.round(pos.x * 100);
+  const yv  = Math.round(pos.y * 100);
+  document.getElementById(`${pre}X`).value   = xv;
+  document.getElementById(`${pre}Y`).value   = yv;
+  document.getElementById(`${pre}XV`).textContent = xv + '%';
+  document.getElementById(`${pre}YV`).textContent = yv + '%';
+}
+
+canvas.addEventListener('mousedown', e => {
+  if (!S.image) return;
+  const pt     = canvasPt(e);
+  const target = hitTest(pt);
+  if (target) {
+    drag = { target, last: pt };
+    canvas.classList.add('grabbing');
+    e.preventDefault();
+  }
+});
+
+canvas.addEventListener('mousemove', e => {
+  if (!drag) return;
+  const pt = canvasPt(e);
+  const dx = pt.x - drag.last.x;
+  const dy = pt.y - drag.last.y;
+  drag.last = pt;
+
+  const pos = drag.target === 'top' ? S.topPos : S.botPos;
+  pos.x = Math.max(0.02, Math.min(0.98, pos.x + dx));
+  pos.y = Math.max(0,    Math.min(1,    pos.y + dy));
+  syncSliders(drag.target);
+  render();
+});
+
+function endDrag() { drag = null; canvas.classList.remove('grabbing'); }
+canvas.addEventListener('mouseup',    endDrag);
+canvas.addEventListener('mouseleave', endDrag);
+
+// Touch
+canvas.addEventListener('touchstart', e => {
+  e.preventDefault();
+  if (!S.image) return;
+  const pt     = canvasPt(e);
+  const target = hitTest(pt);
+  if (target) drag = { target, last: pt };
+}, { passive: false });
+
+canvas.addEventListener('touchmove', e => {
+  e.preventDefault();
+  if (!drag) return;
+  const pt = canvasPt(e);
+  const dx = pt.x - drag.last.x;
+  const dy = pt.y - drag.last.y;
+  drag.last = pt;
+
+  const pos = drag.target === 'top' ? S.topPos : S.botPos;
+  pos.x = Math.max(0.02, Math.min(0.98, pos.x + dx));
+  pos.y = Math.max(0,    Math.min(1,    pos.y + dy));
+  syncSliders(drag.target);
+  render();
+}, { passive: false });
+
+canvas.addEventListener('touchend', endDrag);
+
+/* ─── Download ───────────────────────────────────────────────── */
+function downloadMeme() {
+  if (!S.image) { alert('🖼️ Load an image first!'); return; }
+  try {
+    const a  = document.createElement('a');
+    a.download = 'meme.png';
+    a.href     = canvas.toDataURL('image/png');
+    a.click();
+  } catch (_) {
+    alert('🔒 Download blocked by CORS. Please upload the image directly (not via URL) to enable downloads.');
+  }
+}
+
+/* ─── Clear ──────────────────────────────────────────────────── */
+function clearAll() {
+  S.image   = null;
+  S.topText = '';
+  S.botText = '';
+  S.topPos  = { x: 0.50, y: 0.07 };
+  S.botPos  = { x: 0.50, y: 0.93 };
+
+  ['topText','botText','urlInput'].forEach(id => document.getElementById(id).value = '');
+  document.getElementById('fileInput').value = '';
+  document.getElementById('dropzone').style.display = 'flex';
+  canvas.style.display = 'none';
+  document.getElementById('corsNotice').style.display = 'none';
+  document.querySelectorAll('.tcard').forEach(c => c.classList.remove('selected'));
+
+  // Reset position sliders to defaults
+  document.getElementById('topY').value = 7;  document.getElementById('topYV').textContent = '7%';
+  document.getElementById('topX').value = 50; document.getElementById('topXV').textContent = '50%';
+  document.getElementById('botY').value = 93; document.getElementById('botYV').textContent = '93%';
+  document.getElementById('botX').value = 50; document.getElementById('botXV').textContent = '50%';
+}
+</script>
+</body>
+</html>
